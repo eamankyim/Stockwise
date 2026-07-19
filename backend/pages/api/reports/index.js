@@ -1,7 +1,7 @@
 const { getOrders, getProducts, getCustomers } = require('../../../lib/db')
 const { cors, handleError, sendSuccess, rateLimit, requestLogger } = require('../../../lib/middleware')
 
-module.exports = async function handler(req, res) {
+const handler = async function (req, res) {
   requestLogger(req, res)
   if (cors(req, res)) return
   if (rateLimit(req, res)) return
@@ -45,14 +45,25 @@ module.exports = async function handler(req, res) {
   }
 }
 
+module.exports = handler
+module.exports.default = handler
+
 function generateSalesReport(orders, startDate, endDate) {
   let filteredOrders = orders
 
   if (startDate || endDate) {
     filteredOrders = orders.filter(order => {
       const orderDate = new Date(order.date || order.createdAt)
-      if (startDate && orderDate < new Date(startDate)) return false
-      if (endDate && orderDate > new Date(endDate)) return false
+      if (startDate) {
+        const start = new Date(startDate)
+        start.setHours(0, 0, 0, 0)
+        if (orderDate < start) return false
+      }
+      if (endDate) {
+        const end = new Date(endDate)
+        end.setHours(23, 59, 59, 999)
+        if (orderDate > end) return false
+      }
       return true
     })
   }
@@ -79,6 +90,7 @@ function generateProductReport(products, orders) {
   orders.forEach(order => {
     if (order.status === 'completed') {
       order.items.forEach(item => {
+        const quantitySingles = item.quantitySingles ?? item.quantity ?? 0
         if (!productSales[item.productId]) {
           productSales[item.productId] = {
             productId: item.productId,
@@ -87,7 +99,7 @@ function generateProductReport(products, orders) {
             totalRevenue: 0,
           }
         }
-        productSales[item.productId].totalQuantity += item.quantity
+        productSales[item.productId].totalQuantity += quantitySingles
         productSales[item.productId].totalRevenue += item.subtotal
       })
     }
@@ -110,6 +122,8 @@ function generateCustomerReport(customers, orders) {
   const customerOrders = {}
 
   orders.forEach(order => {
+    // Customer sales should reflect completed revenue only
+    if (order.status !== 'completed') return
     if (!customerOrders[order.customerId]) {
       customerOrders[order.customerId] = {
         customerId: order.customerId,

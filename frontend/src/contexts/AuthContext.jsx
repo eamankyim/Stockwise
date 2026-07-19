@@ -4,7 +4,6 @@ import {
   initAuth,
   login as authLogin,
   logout as authLogout,
-  signUp as authSignUp,
 } from '@/lib/auth'
 
 const AuthContext = createContext(null)
@@ -32,12 +31,6 @@ export function AuthProvider({ children }) {
     return result
   }
 
-  const signUp = async (email, password, displayName) => {
-    const result = await authSignUp(email, password, displayName)
-    if (result.success && result.user) setUser(result.user)
-    return result
-  }
-
   const logout = () => {
     authLogout()
     setUser(null)
@@ -48,7 +41,6 @@ export function AuthProvider({ children }) {
       value={{
         user,
         login,
-        signUp,
         logout,
         isAuthenticated: !!user,
         loading,

@@ -32,42 +32,75 @@ export default function Reports() {
   useEffect(() => {
     const fetchReports = async () => {
       try {
-        const res = await fetch(`${API_BASE}/reports`)
-        if (res.ok) {
-          const { data } = await res.json()
-          if (data?.sales) {
-            setSalesData({
-              totalSales: data.sales.completedRevenue ?? data.sales.totalRevenue ?? 0,
-              totalOrders: data.sales.totalOrders ?? 0,
-              completedOrders: data.sales.completedOrders ?? 0,
-              pendingOrders: data.sales.pendingOrders ?? 0,
-              averageOrderValue: data.sales.averageOrderValue ?? 0,
-            })
-          }
-          if (data?.products?.topSellingProducts) {
-            setTopProducts(data.products.topSellingProducts.map((p) => ({
-              name: p.productName,
-              quantity: p.totalQuantity,
-              revenue: p.totalRevenue,
-            })))
-          }
-          if (data?.products) {
-            const products = await fetch(`${API_BASE}/products`).then((r) => r.json()).catch(() => ({}))
-            const productList = products?.data ?? []
-            setLowStockProducts(
-              productList
-                .filter((p) => p.status === 'low-stock' || p.status === 'out-of-stock')
-                .map((p) => ({ name: p.name, stock: p.stock ?? 0, threshold: p.minOrderQty ?? 20 }))
-            )
-          }
-          if (data?.customers?.topCustomers) {
-            setCustomerSales(data.customers.topCustomers.map((c) => ({
-              customer: c.customerName,
-              orders: c.totalOrders,
-              total: c.totalSpent ?? 0,
-            })))
-          }
+        const now = new Date()
+        let startDate = ''
+        let endDate = ''
+
+        if (dateRange === 'today') {
+          startDate = now.toISOString().slice(0, 10)
+          endDate = startDate
+        } else if (dateRange === 'week') {
+          const start = new Date(now)
+          start.setDate(now.getDate() - 6)
+          startDate = start.toISOString().slice(0, 10)
+          endDate = now.toISOString().slice(0, 10)
+        } else if (dateRange === 'month') {
+          const start = new Date(now.getFullYear(), now.getMonth(), 1)
+          startDate = start.toISOString().slice(0, 10)
+          endDate = now.toISOString().slice(0, 10)
+        } else if (dateRange === 'year') {
+          const start = new Date(now.getFullYear(), 0, 1)
+          startDate = start.toISOString().slice(0, 10)
+          endDate = now.toISOString().slice(0, 10)
         }
+
+        const params = new URLSearchParams()
+        if (startDate) params.set('startDate', startDate)
+        if (endDate) params.set('endDate', endDate)
+        const reportsUrl = `${API_BASE}/reports${params.toString() ? `?${params.toString()}` : ''}`
+
+        const [reportsRes, productsRes] = await Promise.all([
+          fetch(reportsUrl),
+          fetch(`${API_BASE}/products`),
+        ])
+
+        const reportsJson = await reportsRes.json().catch(() => ({}))
+        const productsJson = await productsRes.json().catch(() => ({}))
+
+        if (!reportsRes.ok) throw new Error(reportsJson?.error || 'Failed to load reports')
+
+        const data = reportsJson?.data ?? {}
+
+        setSalesData({
+          totalSales: data?.sales?.completedRevenue ?? data?.sales?.totalRevenue ?? 0,
+          totalOrders: data?.sales?.totalOrders ?? 0,
+          completedOrders: data?.sales?.completedOrders ?? 0,
+          pendingOrders: data?.sales?.pendingOrders ?? 0,
+          averageOrderValue: data?.sales?.averageOrderValue ?? 0,
+        })
+
+        setTopProducts(
+          (data?.products?.topSellingProducts ?? []).map((p) => ({
+            name: p.productName,
+            quantity: p.totalQuantity,
+            revenue: p.totalRevenue,
+          }))
+        )
+
+        const productList = productsJson?.data ?? []
+        setLowStockProducts(
+          productList
+            .filter((p) => p.status === 'low-stock' || p.status === 'out-of-stock')
+            .map((p) => ({ name: p.name, stock: p.stock ?? 0, threshold: p.minOrderQty ?? 20 }))
+        )
+
+        setCustomerSales(
+          (data?.customers?.topCustomers ?? []).map((c) => ({
+            customer: c.customerName,
+            orders: c.totalOrders,
+            total: c.totalSpent ?? 0,
+          }))
+        )
       } catch (_) {
         setSalesData(emptySalesData)
         setTopProducts([])
@@ -76,7 +109,7 @@ export default function Reports() {
       }
     }
     fetchReports()
-  }, [])
+  }, [dateRange])
 
   const handleExport = () => {
     setIsExporting(true)
@@ -98,7 +131,7 @@ export default function Reports() {
     lines.push('')
 
     lines.push('Top Selling Products')
-    lines.push('Product,Quantity Sold,Revenue (₵)')
+    lines.push('Product,Quantity Sold (Singles),Revenue (₵)')
     topProducts.forEach((p) => {
       lines.push(`"${p.name}",${p.quantity ?? 0},${(p.revenue ?? 0).toFixed(2)}`)
     })
@@ -112,7 +145,7 @@ export default function Reports() {
     lines.push('')
 
     lines.push('Low Stock Alerts')
-    lines.push('Product,Current Stock,Threshold,Status')
+    lines.push('Product,Current Stock (Singles),Threshold (Singles),Status')
     lowStockProducts.forEach((p) => {
       const status = p.stock === 0 ? 'Out of Stock' : 'Low Stock'
       lines.push(`"${p.name}",${p.stock},${p.threshold},${status}`)
@@ -241,7 +274,7 @@ export default function Reports() {
               <div key={index} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                 <div>
                   <p className="font-semibold text-slate-900">{product.name}</p>
-                  <p className="text-sm text-slate-500">Quantity sold: {product.quantity}</p>
+                  <p className="text-sm text-slate-500">Quantity sold: {product.quantity} singles</p>
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-slate-900">₵{(product.revenue ?? 0).toFixed(2)}</p>
@@ -307,8 +340,8 @@ export default function Reports() {
                 </span>
               </div>
               <div className="flex gap-4 text-sm text-slate-600">
-                <span>Stock: {product.stock} units</span>
-                <span>Min: {product.threshold} units</span>
+                <span>Stock: {product.stock} singles</span>
+                <span>Min: {product.threshold} singles</span>
               </div>
             </div>
           ))}
@@ -338,10 +371,10 @@ export default function Reports() {
                     <span className="font-semibold text-slate-900">{product.name}</span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="text-slate-600">{product.stock} units</span>
+                    <span className="text-slate-600">{product.stock} singles</span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="text-slate-600">{product.threshold} units</span>
+                    <span className="text-slate-600">{product.threshold} singles</span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`px-3 py-1 rounded-full text-xs font-semibold ${

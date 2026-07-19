@@ -1,7 +1,30 @@
 const { getProductById, updateProduct, deleteProduct, getSuppliers } = require('../../../lib/db')
 const { cors, handleError, sendSuccess, rateLimit, requestLogger } = require('../../../lib/middleware')
 
-module.exports = async function handler(req, res) {
+const VALID_QUANTITY_UNITS = ['single', 'pack']
+
+function normalizeUnit(unit, fallback = 'single') {
+  return VALID_QUANTITY_UNITS.includes(unit) ? unit : fallback
+}
+
+function normalizeSinglesPerPack(value, fallback = 1) {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
+function toSingles(quantity, unit, singlesPerPack) {
+  const parsed = Number(quantity)
+  if (!Number.isFinite(parsed) || parsed < 0) return null
+  return unit === 'pack' ? parsed * singlesPerPack : parsed
+}
+
+function getStockStatus(stockSingles) {
+  if (stockSingles === 0) return 'out-of-stock'
+  if (stockSingles < 20) return 'low-stock'
+  return 'in-stock'
+}
+
+const handler = async function (req, res) {
   requestLogger(req, res)
   if (cors(req, res)) return
   if (rateLimit(req, res)) return
@@ -29,6 +52,9 @@ module.exports = async function handler(req, res) {
   }
 }
 
+module.exports = handler
+module.exports.default = handler
+
 async function handleGet(req, res, productId) {
   const product = await getProductById(productId)
 
@@ -43,7 +69,17 @@ async function handleGet(req, res, productId) {
 }
 
 async function handlePut(req, res, productId) {
-  const { name, category, stock, wholesalePrice, retailPrice, minOrderQty, supplierId } = req.body
+  const {
+    name,
+    category,
+    stock,
+    wholesalePrice,
+    retailPrice,
+    minOrderQty,
+    supplierId,
+    defaultQuantityUnit,
+    singlesPerPack,
+  } = req.body
 
   const product = await getProductById(productId)
   if (!product) {
@@ -56,29 +92,40 @@ async function handlePut(req, res, productId) {
   const updates = {}
   if (name) updates.name = name
   if (category) updates.category = category
-  if (stock !== undefined) updates.stock = Number(stock)
   if (wholesalePrice !== undefined) updates.wholesalePrice = Number(wholesalePrice)
   if (retailPrice !== undefined) updates.retailPrice = Number(retailPrice)
   if (minOrderQty !== undefined) updates.minOrderQty = Number(minOrderQty)
   if (supplierId) updates.supplierId = Number(supplierId)
+
+  const quantityUnit = normalizeUnit(defaultQuantityUnit, product.defaultQuantityUnit || 'single')
+  const packSize = normalizeSinglesPerPack(singlesPerPack, product.singlesPerPack || 1)
+  updates.defaultQuantityUnit = quantityUnit
+  updates.singlesPerPack = packSize
+
+  if (quantityUnit === 'pack' && packSize <= 1) {
+    return res.status(400).json({
+      success: false,
+      error: 'singlesPerPack must be greater than 1 when defaultQuantityUnit is pack',
+    })
+  }
+
+  if (stock !== undefined) {
+    const stockSingles = toSingles(stock, quantityUnit, packSize)
+    if (stockSingles === null || !Number.isInteger(stockSingles)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Stock must resolve to a whole number of singles',
+      })
+    }
+    updates.stock = stockSingles
+    updates.status = getStockStatus(stockSingles)
+  }
 
   // Get supplier name if supplierId is provided
   if (supplierId) {
     const suppliers = await getSuppliers()
     const supplier = suppliers.find(s => s.id === Number(supplierId))
     updates.supplierName = supplier?.name || ''
-  }
-
-  // Determine status if stock is updated
-  if (stock !== undefined) {
-    const stockValue = Number(stock)
-    if (stockValue === 0) {
-      updates.status = 'out-of-stock'
-    } else if (stockValue < 20) {
-      updates.status = 'low-stock'
-    } else {
-      updates.status = 'in-stock'
-    }
   }
 
   const updatedProduct = await updateProduct(productId, updates)

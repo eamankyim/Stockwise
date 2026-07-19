@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Search, Filter, Edit, Trash2, X, Truck } from 'lucide-react'
 import { API_BASE } from '@/lib/api'
@@ -11,17 +11,40 @@ export default function Products() {
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [showModal, setShowModal] = useState(false)
   const [editingProduct, setEditingProduct] = useState(null)
+  const [error, setError] = useState('')
   const [formData, setFormData] = useState({
     name: '',
     category: '',
     stock: '',
+    defaultQuantityUnit: 'single',
+    singlesPerPack: '1',
     wholesalePrice: '',
     retailPrice: '',
     minOrderQty: '',
     supplierId: '',
   })
 
-  const categories = ['all', ...new Set(productsList.map((p) => p.category).filter(Boolean))]
+  const categories = useMemo(
+    () => ['all', ...new Set(productsList.map((p) => p.category).filter(Boolean))],
+    [productsList]
+  )
+
+  const getStockEntryValue = (product) => {
+    const packSize = Number(product.singlesPerPack || 1)
+    if (product.defaultQuantityUnit === 'pack' && packSize > 0) {
+      return product.stock / packSize
+    }
+    return product.stock
+  }
+
+  const formatStock = (product) => {
+    const packSize = Number(product.singlesPerPack || 1)
+    if (product.defaultQuantityUnit === 'pack' && packSize > 1) {
+      const packs = product.stock / packSize
+      return `${product.stock} singles (${packs.toFixed(Number.isInteger(packs) ? 0 : 2)} packs)`
+    }
+    return `${product.stock} singles`
+  }
 
   const fetchData = async () => {
     setLoading(true)
@@ -59,12 +82,15 @@ export default function Products() {
   })
 
   const handleOpenModal = (product = null) => {
+    setError('')
     if (product) {
       setEditingProduct(product)
       setFormData({
         name: product.name,
         category: product.category,
-        stock: product.stock,
+        stock: getStockEntryValue(product),
+        defaultQuantityUnit: product.defaultQuantityUnit || 'single',
+        singlesPerPack: product.singlesPerPack || 1,
         wholesalePrice: product.wholesalePrice,
         retailPrice: product.retailPrice,
         minOrderQty: product.minOrderQty,
@@ -76,6 +102,8 @@ export default function Products() {
         name: '',
         category: '',
         stock: '',
+        defaultQuantityUnit: 'single',
+        singlesPerPack: '1',
         wholesalePrice: '',
         retailPrice: '',
         minOrderQty: '',
@@ -88,10 +116,13 @@ export default function Products() {
   const handleCloseModal = () => {
     setShowModal(false)
     setEditingProduct(null)
+    setError('')
     setFormData({
       name: '',
       category: '',
       stock: '',
+      defaultQuantityUnit: 'single',
+      singlesPerPack: '1',
       wholesalePrice: '',
       retailPrice: '',
       minOrderQty: '',
@@ -101,40 +132,55 @@ export default function Products() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const supplier = suppliers.find(s => s.id === Number(formData.supplierId))
+    setError('')
+    
     const payload = {
       name: formData.name,
       category: formData.category,
       stock: Number(formData.stock),
+      defaultQuantityUnit: formData.defaultQuantityUnit,
+      singlesPerPack: Number(formData.singlesPerPack || 1),
       wholesalePrice: Number(formData.wholesalePrice),
       retailPrice: Number(formData.retailPrice),
       minOrderQty: Number(formData.minOrderQty),
       supplierId: Number(formData.supplierId),
     }
+    
     try {
+      let res
       if (editingProduct) {
-        const res = await fetch(`${API_BASE}/products/${editingProduct.id}`, {
+        res = await fetch(`${API_BASE}/products/${editingProduct.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         })
-        if (res.ok) {
-          const { data } = await res.json()
-          setProductsList(productsList.map(p => (p.id === editingProduct.id ? data : p)))
-        }
       } else {
-        const res = await fetch(`${API_BASE}/products`, {
+        res = await fetch(`${API_BASE}/products`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         })
-        if (res.ok) {
-          const { data } = await res.json()
-          setProductsList([...productsList, data])
-        }
       }
-      handleCloseModal()
+      const text = await res.text()
+      let data
+      try {
+        data = text ? JSON.parse(text) : {}
+      } catch {
+        data = {}
+      }
+      
+      if (res.ok) {
+        if (editingProduct) {
+          setProductsList(productsList.map(p => (p.id === editingProduct.id ? data.data : p)))
+        } else {
+          setProductsList([...productsList, data.data])
+        }
+        handleCloseModal()
+      } else {
+        setError(data?.error || 'Failed to save product. Please try again.')
+      }
     } catch (err) {
+      setError('Network error. Please check your connection and try again.')
       console.error(err)
     }
   }
@@ -237,7 +283,7 @@ export default function Products() {
                 <div className="grid grid-cols-2 gap-2 text-sm mb-3">
                   <div>
                     <span className="text-slate-500">Stock:</span>
-                    <span className="font-medium ml-1">{product.stock}</span>
+                    <span className="font-medium ml-1">{formatStock(product)}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Wholesale:</span>
@@ -281,7 +327,7 @@ export default function Products() {
                 <tr>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Product</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Category</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Stock</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Stock (Singles)</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Wholesale Price</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Retail Price</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Min Qty</th>
@@ -308,7 +354,7 @@ export default function Products() {
                         <span className="text-slate-600">{product.category}</span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="font-medium text-slate-900">{product.stock}</span>
+                        <span className="font-medium text-slate-900">{formatStock(product)}</span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className="font-semibold text-slate-900">₵{product.wholesalePrice.toFixed(2)}</span>
@@ -386,6 +432,11 @@ export default function Products() {
                   </button>
                 </div>
                 <form onSubmit={handleSubmit} className="space-y-4">
+                  {error && (
+                    <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+                      <p className="text-sm text-red-700 font-medium">{error}</p>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-2">Product Name</label>
                     <input
@@ -410,11 +461,14 @@ export default function Products() {
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-slate-700 mb-2">Stock</label>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">
+                        Stock ({formData.defaultQuantityUnit === 'pack' ? 'packs entered' : 'singles'})
+                      </label>
                       <input
                         type="number"
                         required
                         min="0"
+                        step="1"
                         value={formData.stock}
                         onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
                         className="input-field"
@@ -422,6 +476,63 @@ export default function Products() {
                       />
                     </div>
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Default Quantity Unit</label>
+                      <select
+                        value={formData.defaultQuantityUnit}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          defaultQuantityUnit: e.target.value,
+                          singlesPerPack: e.target.value === 'single' ? '1' : (Number(formData.singlesPerPack) > 1 ? formData.singlesPerPack : '12'),
+                        })}
+                        className="input-field"
+                      >
+                        <option value="single">Single</option>
+                        <option value="pack">Pack</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Singles Per Pack</label>
+                      <input
+                        type="number"
+                        required
+                        min="1"
+                        step="1"
+                        value={formData.singlesPerPack}
+                        onChange={(e) => setFormData({ ...formData, singlesPerPack: e.target.value })}
+                        disabled={formData.defaultQuantityUnit === 'single'}
+                        className="input-field disabled:bg-slate-100 disabled:text-slate-500"
+                        placeholder="1"
+                      />
+                    </div>
+                  </div>
+                  {formData.defaultQuantityUnit === 'pack' && (
+                    <div>
+                      <p className="text-xs font-semibold text-slate-600 mb-2">Pack size presets</p>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          [6, 'Half-dozen'],
+                          [12, 'Dozen'],
+                          [10, 'Bundle (10)'],
+                        ].map(([size, label]) => (
+                          <button
+                            key={size}
+                            type="button"
+                            onClick={() => setFormData({ ...formData, singlesPerPack: String(size) })}
+                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border ${
+                              Number(formData.singlesPerPack) === size
+                                ? 'border-primary-500 bg-primary-50 text-primary-700'
+                                : 'border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-2">Or enter a custom singles-per-pack above.</p>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-semibold text-slate-700 mb-2">Wholesale Price (₵)</label>

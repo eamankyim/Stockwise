@@ -77,13 +77,30 @@ RLS is enabled on all tables with permissive policies that allow all operations.
 - Verify your `SUPABASE_URL` and `SUPABASE_ANON_KEY` are correct
 - Check that the API key hasn't expired
 
-## Authentication (Backend-only)
+## Architecture: Supabase as Database Only
+
+**CRITICAL**: Supabase is used **ONLY as a PostgreSQL database**. All backend functionality is handled by the Next.js API.
+
+### What Supabase Does (Database Only)
+- ✅ Stores data in PostgreSQL tables
+- ✅ Provides database queries via PostgREST API
+- ✅ Handles database connections and pooling
+
+### What Supabase Does NOT Do (Handled by Backend)
+- ❌ Authentication (handled by Next.js backend with bcrypt)
+- ❌ Authorization (handled by Next.js backend)
+- ❌ Business logic (handled by Next.js API routes)
+- ❌ API endpoints (handled by Next.js API routes)
+- ❌ Validation (handled by Next.js API routes)
+
+### Authentication Flow (Backend-only)
 
 **Supabase is database only** – auth is handled entirely by the backend:
 
-1. **Create account** – Frontend → Backend `/api/auth/signup` → Backend hashes password, stores in `users` table
-2. **Sign in** – Frontend → Backend `/api/auth/login` → Backend verifies password against `users` table
-3. No Supabase Auth – only the `users` table in Supabase for storage
+1. **Create account** – Frontend → Backend `/api/auth/signup` → Backend hashes password with bcrypt, stores in `users` table
+2. **Sign in** – Frontend → Backend `/api/auth/login` → Backend verifies password against `users` table using bcrypt
+3. **No Supabase Auth** – only the `users` table in Supabase for storage
+4. **Session management** – handled by frontend (localStorage) and backend validation
 
 ### Frontend env (optional)
 

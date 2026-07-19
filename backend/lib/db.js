@@ -1,4 +1,12 @@
-const supabase = require('./supabase')
+/**
+ * Database Operations Module
+ * 
+ * This module provides database access functions using Supabase as the database.
+ * Supabase is used ONLY as a PostgreSQL database - all business logic,
+ * validation, and authentication is handled by the Next.js backend.
+ */
+
+const getSupabaseClient = require('./supabase')
 
 // Helper function to convert snake_case to camelCase
 const toCamelCase = (obj) => {
@@ -35,6 +43,7 @@ const toSnakeCase = (obj) => {
 // Products
 const getProducts = async () => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('products')
       .select('*')
@@ -44,12 +53,13 @@ const getProducts = async () => {
     return toCamelCase(data || [])
   } catch (error) {
     console.error('Error fetching products:', error)
-    return []
+    throw error
   }
 }
 
 const getProductById = async (id) => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('products')
       .select('*')
@@ -67,6 +77,7 @@ const getProductById = async (id) => {
 const createProduct = async (product) => {
   try {
     const productData = toSnakeCase(product)
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('products')
       .insert(productData)
@@ -84,6 +95,7 @@ const createProduct = async (product) => {
 const updateProduct = async (id, updates) => {
   try {
     const updateData = toSnakeCase(updates)
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('products')
       .update(updateData)
@@ -101,6 +113,7 @@ const updateProduct = async (id, updates) => {
 
 const deleteProduct = async (id) => {
   try {
+    const supabase = getSupabaseClient()
     const { error } = await supabase
       .from('products')
       .delete()
@@ -117,6 +130,7 @@ const deleteProduct = async (id) => {
 // Customers
 const getCustomers = async () => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('customers')
       .select('*')
@@ -126,12 +140,13 @@ const getCustomers = async () => {
     return toCamelCase(data || [])
   } catch (error) {
     console.error('Error fetching customers:', error)
-    return []
+    throw error
   }
 }
 
 const getCustomerById = async (id) => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('customers')
       .select('*')
@@ -149,6 +164,7 @@ const getCustomerById = async (id) => {
 const createCustomer = async (customer) => {
   try {
     const customerData = toSnakeCase(customer)
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('customers')
       .insert(customerData)
@@ -166,6 +182,7 @@ const createCustomer = async (customer) => {
 const updateCustomer = async (id, updates) => {
   try {
     const updateData = toSnakeCase(updates)
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('customers')
       .update(updateData)
@@ -183,6 +200,7 @@ const updateCustomer = async (id, updates) => {
 
 const deleteCustomer = async (id) => {
   try {
+    const supabase = getSupabaseClient()
     const { error } = await supabase
       .from('customers')
       .delete()
@@ -199,21 +217,52 @@ const deleteCustomer = async (id) => {
 // Suppliers
 const getSuppliers = async () => {
   try {
+    console.log('[DB] Fetching suppliers')
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('suppliers')
       .select('*')
       .order('created_at', { ascending: false })
     
-    if (error) throw error
+    if (error) {
+      console.error('[DB] Database error fetching suppliers', {
+        error: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint
+      })
+      
+      // Provide helpful error message for missing table
+      if (error.code === 'PGRST116' || error.message?.includes('schema cache') || error.message?.includes('does not exist')) {
+        const helpfulError = new Error(
+          'Table "suppliers" does not exist. Please run the database schema script in Supabase SQL Editor. See backend/DATABASE_SETUP_FIX.md for instructions.'
+        )
+        helpfulError.code = 'TABLE_NOT_FOUND'
+        helpfulError.originalError = error
+        throw helpfulError
+      }
+      
+      throw error
+    }
+    
+    console.log('[DB] Suppliers fetched successfully', {
+      count: data?.length || 0
+    })
+    
     return toCamelCase(data || [])
   } catch (error) {
-    console.error('Error fetching suppliers:', error)
-    return []
+    console.error('[DB] Error fetching suppliers', {
+      error: error.message,
+      code: error.code,
+      stack: error.stack
+    })
+    throw error
   }
 }
 
 const getSupplierById = async (id) => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('suppliers')
       .select('*')
@@ -230,17 +279,58 @@ const getSupplierById = async (id) => {
 
 const createSupplier = async (supplier) => {
   try {
+    console.log('[DB] Creating supplier', {
+      name: supplier?.name,
+      email: supplier?.email,
+      hasContactPerson: !!supplier?.contactPerson
+    })
+    
     const supplierData = toSnakeCase(supplier)
+    const supabase = getSupabaseClient()
+    
+    console.log('[DB] Inserting into suppliers table', {
+      fields: Object.keys(supplierData)
+    })
+    
     const { data, error } = await supabase
       .from('suppliers')
       .insert(supplierData)
       .select()
       .single()
     
-    if (error) throw error
+    if (error) {
+      console.error('[DB] Database error creating supplier', {
+        error: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint
+      })
+      
+      // Provide helpful error message for missing table
+      if (error.code === 'PGRST116' || error.message?.includes('schema cache') || error.message?.includes('does not exist')) {
+        const helpfulError = new Error(
+          'Table "suppliers" does not exist. Please run the database schema script in Supabase SQL Editor. See backend/DATABASE_SETUP_FIX.md for instructions.'
+        )
+        helpfulError.code = 'TABLE_NOT_FOUND'
+        helpfulError.originalError = error
+        throw helpfulError
+      }
+      
+      throw error
+    }
+    
+    console.log('[DB] Supplier created successfully', {
+      id: data?.id,
+      name: data?.name
+    })
+    
     return toCamelCase(data)
   } catch (error) {
-    console.error('Error creating supplier:', error)
+    console.error('[DB] Error creating supplier', {
+      error: error.message,
+      code: error.code,
+      stack: error.stack
+    })
     throw error
   }
 }
@@ -248,6 +338,7 @@ const createSupplier = async (supplier) => {
 const updateSupplier = async (id, updates) => {
   try {
     const updateData = toSnakeCase(updates)
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('suppliers')
       .update(updateData)
@@ -265,6 +356,7 @@ const updateSupplier = async (id, updates) => {
 
 const deleteSupplier = async (id) => {
   try {
+    const supabase = getSupabaseClient()
     const { error } = await supabase
       .from('suppliers')
       .delete()
@@ -281,6 +373,7 @@ const deleteSupplier = async (id) => {
 // Orders
 const getOrders = async () => {
   try {
+    const supabase = getSupabaseClient()
     const { data: orders, error: ordersError } = await supabase
       .from('orders')
       .select('*')
@@ -308,12 +401,13 @@ const getOrders = async () => {
     return ordersWithItems
   } catch (error) {
     console.error('Error fetching orders:', error)
-    return []
+    throw error
   }
 }
 
 const getOrderById = async (id) => {
   try {
+    const supabase = getSupabaseClient()
     const { data: order, error: orderError } = await supabase
       .from('orders')
       .select('*')
@@ -345,6 +439,7 @@ const createOrder = async (order) => {
     const orderSnakeCase = toSnakeCase(orderData)
     
     // Create order
+    const supabase = getSupabaseClient()
     const { data: newOrder, error: orderError } = await supabase
       .from('orders')
       .insert(orderSnakeCase)
@@ -377,15 +472,24 @@ const createOrder = async (order) => {
 
 const updateOrder = async (id, updates) => {
   try {
-    const updateData = toSnakeCase(updates)
-    const { data, error } = await supabase
-      .from('orders')
-      .update(updateData)
-      .eq('id', id)
-      .select()
-      .single()
-    
-    if (error) throw error
+    const { items, ...orderUpdates } = updates
+    const updateData = toSnakeCase(orderUpdates)
+    const supabase = getSupabaseClient()
+
+    if (Object.keys(updateData).length > 0) {
+      const { error } = await supabase
+        .from('orders')
+        .update(updateData)
+        .eq('id', id)
+        .select()
+        .single()
+      
+      if (error) throw error
+    }
+
+    if (items !== undefined) {
+      await replaceOrderItems(id, items)
+    }
     
     // Return order with items
     return await getOrderById(id)
@@ -395,9 +499,40 @@ const updateOrder = async (id, updates) => {
   }
 }
 
+const replaceOrderItems = async (orderId, items) => {
+  try {
+    const supabase = getSupabaseClient()
+    const { error: deleteError } = await supabase
+      .from('order_items')
+      .delete()
+      .eq('order_id', orderId)
+
+    if (deleteError) throw deleteError
+
+    if (items && items.length > 0) {
+      const itemsData = items.map(item => ({
+        ...toSnakeCase(item),
+        order_id: orderId,
+      }))
+
+      const { error: insertError } = await supabase
+        .from('order_items')
+        .insert(itemsData)
+
+      if (insertError) throw insertError
+    }
+
+    return true
+  } catch (error) {
+    console.error('Error replacing order items:', error)
+    throw error
+  }
+}
+
 const deleteOrder = async (id) => {
   try {
     // Order items will be deleted automatically due to CASCADE
+    const supabase = getSupabaseClient()
     const { error } = await supabase
       .from('orders')
       .delete()
@@ -437,21 +572,26 @@ const saveSuppliers = async (suppliers) => {
 // Users (for auth - backend handles auth, Supabase is database only)
 const getUserByEmail = async (email) => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('users')
       .select('*')
       .eq('email', email.toLowerCase().trim())
       .single()
-    if (error && error.code !== 'PGRST116') throw error
+    if (error) {
+      if (error.code === 'PGRST116') return null
+      throw error
+    }
     return data ? toCamelCase(data) : null
   } catch (error) {
     console.error('Error fetching user:', error)
-    return null
+    throw error
   }
 }
 
 const createUser = async (email, passwordHash, displayName = '') => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('users')
       .insert({
@@ -471,6 +611,7 @@ const createUser = async (email, passwordHash, displayName = '') => {
 
 const updateUserPassword = async (email, passwordHash) => {
   try {
+    const supabase = getSupabaseClient()
     const { data, error } = await supabase
       .from('users')
       .update({ password_hash: passwordHash })
@@ -507,6 +648,7 @@ module.exports = {
   getOrderById,
   createOrder,
   updateOrder,
+  replaceOrderItems,
   deleteOrder,
   saveOrders, // Legacy
   

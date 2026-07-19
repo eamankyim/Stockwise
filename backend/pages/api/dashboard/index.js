@@ -1,20 +1,37 @@
 const { getProducts, getCustomers, getOrders } = require('../../../lib/db')
-const { cors, handleError, sendSuccess, rateLimit, requestLogger } = require('../../../lib/middleware')
+const { cors, handleError, sendSuccess, rateLimit, requestLogger, logger } = require('../../../lib/middleware')
 
-module.exports = async function handler(req, res) {
-  requestLogger(req, res)
-  if (cors(req, res)) return
-  if (rateLimit(req, res)) return
-
+async function handler(req, res) {
   try {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', ['GET'])
-      return res.status(405).json({ success: false, error: `Method ${req.method} not allowed` })
+    logger.debug('Dashboard API handler started', { method: req.method })
+
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', 'application/json')
     }
 
-    const products = await getProducts()
-    const customers = await getCustomers()
-    const orders = await getOrders()
+    requestLogger(req, res)
+    if (cors(req, res)) return
+    if (rateLimit(req, res)) return
+
+    if (req.method !== 'GET') {
+      logger.warn('Method not allowed', { method: req.method })
+      if (!res.headersSent) {
+        res.setHeader('Allow', ['GET'])
+        return res.status(405).json({ success: false, error: `Method ${req.method} not allowed` })
+      }
+      return
+    }
+
+    logger.debug('Fetching dashboard data')
+    const products = await getProducts() || []
+    const customers = await getCustomers() || []
+    const orders = await getOrders() || []
+    
+    logger.debug('Data fetched', {
+      productsCount: products.length,
+      customersCount: customers.length,
+      ordersCount: orders.length
+    })
 
     // Calculate stats
     const totalRevenue = orders
@@ -53,11 +70,25 @@ module.exports = async function handler(req, res) {
       recentActivity: recentOrders,
     }
 
+    logger.debug('Dashboard stats calculated', {
+      totalRevenue: stats.totalRevenue,
+      totalProducts: stats.totalProducts,
+      activeCustomers: stats.activeCustomers
+    })
+    
     sendSuccess(res, stats)
   } catch (error) {
+    logger.error('Error in dashboard handler', {
+      error: error.message,
+      code: error.code,
+      stack: error.stack
+    })
     handleError(res, error)
   }
 }
+
+module.exports = handler
+module.exports.default = handler
 
 function getTimeAgo(dateString) {
   const now = new Date()

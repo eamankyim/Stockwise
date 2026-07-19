@@ -35,6 +35,7 @@ function rateLimit(req, res) {
 
   if (!store.has(ip)) {
     store.set(ip, { count: 1, windowStart: now })
+    console.log('[RATE_LIMIT] New IP', { ip, count: 1 })
     return false
   }
 
@@ -42,11 +43,20 @@ function rateLimit(req, res) {
   if (now - data.windowStart > WINDOW_MS) {
     data.count = 1
     data.windowStart = now
+    console.log('[RATE_LIMIT] Window reset', { ip, count: 1 })
     return false
   }
 
   data.count++
+  console.log('[RATE_LIMIT] Request count', { ip, count: data.count, limit: MAX_REQUESTS })
+  
   if (data.count > MAX_REQUESTS) {
+    console.warn('[RATE_LIMIT] Rate limit exceeded', {
+      ip,
+      count: data.count,
+      limit: MAX_REQUESTS,
+      windowMs: WINDOW_MS
+    })
     res.setHeader('X-RateLimit-Limit', MAX_REQUESTS)
     res.setHeader('X-RateLimit-Remaining', 0)
     res.setHeader('Retry-After', Math.ceil(WINDOW_MS / 1000))

@@ -81,6 +81,9 @@ StockWISE/
 
 ## Documentation
 
+- **App Documentation**: See `APP_DOCUMENTATION.md` for full setup, architecture, API, deployment, and troubleshooting
+- **Testing Guide**: See `TESTING_GUIDE.md` for a user-friendly testing checklist and step-by-step instructions
+- **Usability Testing**: See `USABILITY_TESTING.md` for how to conduct usability tests (e.g. create account, sign up, add product)
 - **Frontend**: See `frontend/README.md` for frontend-specific documentation
 - **Backend**: See `backend/README.md` for API documentation
 - **Database Setup**: See `backend/SUPABASE_SETUP.md` for database configuration

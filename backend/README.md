@@ -2,6 +2,16 @@
 
 A robust Next.js backend API for the StockWISE stock management application.
 
+## Architecture
+
+**Important**: This backend handles ALL business logic, authentication, validation, and API endpoints. Supabase is used **ONLY as a PostgreSQL database** for data storage.
+
+- ✅ **Backend (Next.js)**: Authentication, validation, business logic, API routes
+- ✅ **Database (Supabase)**: Data storage only - PostgreSQL tables and queries
+- ❌ **Supabase is NOT used for**: Authentication, authorization, business logic, or API endpoints
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed architecture documentation.
+
 ## Features
 
 - ✅ RESTful API endpoints for all entities

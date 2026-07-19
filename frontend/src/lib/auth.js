@@ -1,9 +1,10 @@
 /**
- * Auth utilities - uses backend API for signup/login
+ * Auth utilities - staff login via backend API
  * API URL from VITE_API_URL env
  */
 
 import { API_BASE } from './api'
+import { logApi, logApiResponse, logError } from './debug'
 
 const AUTH_KEY = 'stockwise-user'
 
@@ -17,51 +18,23 @@ async function parseJsonResponse(res) {
   }
 }
 
-/** Sign up - create new account via backend */
-export async function signUp(email, password, displayName = '') {
-  if (!email?.trim() || !password?.trim()) {
-    return { success: false, error: 'Email and password are required' }
-  }
-  if (password.length < 6) {
-    return { success: false, error: 'Password must be at least 6 characters' }
-  }
-  try {
-    const res = await fetch(`${API_BASE}/auth/signup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), password, displayName: displayName?.trim() || '' }),
-    })
-    const data = await parseJsonResponse(res)
-    if (!res.ok) {
-      return { success: false, error: data?.error || 'Signup failed' }
-    }
-    if (data.user) {
-      persistUser({ ...data.user, loggedInAt: Date.now() })
-      window.dispatchEvent(new CustomEvent('stockwise-auth-changed'))
-    }
-    return {
-      success: true,
-      user: data.user,
-      message: data.message,
-    }
-  } catch (err) {
-    return { success: false, error: err.message || 'Network error' }
-  }
-}
-
-/** Sign in - login via backend */
+/** Sign in - staff login via backend */
 export async function login(email, password) {
   if (!email?.trim() || !password?.trim()) {
     return { success: false, error: 'Email and password are required' }
   }
   try {
-    const res = await fetch(`${API_BASE}/auth/login`, {
+    const url = `${API_BASE}/auth/login`
+    logApi('login', url, { method: 'POST' })
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.trim(), password }),
     })
     const data = await parseJsonResponse(res)
+    logApiResponse('login', res, data)
     if (!res.ok) {
+      logError('login failed', { status: res.status, error: data?.error })
       return { success: false, error: data?.error || `Login failed (${res.status})` }
     }
     if (data.user) {
@@ -70,6 +43,7 @@ export async function login(email, password) {
     }
     return { success: true, user: data.user }
   } catch (err) {
+    logError('login', err)
     return { success: false, error: err.message || 'Network error' }
   }
 }

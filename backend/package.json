@@ -5,11 +5,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run migrate:deploy && next build",
     "start": "next start",
     "lint": "next lint",
     "seed": "node scripts/seed.js",
-    "migrate:users": "node scripts/migrate-users.js"
+    "migrate:users": "node scripts/migrate-users.js",
+    "migrate:all": "node scripts/migrate-all.js",
+    "migrate:deploy": "node scripts/migrate-on-deploy.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",
@@ -17,6 +19,7 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "next": "^14.0.0",
+    "pg": "^8.18.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
@@ -27,7 +30,6 @@
     "@types/react-dom": "^18.2.0",
     "eslint": "^8.53.0",
     "eslint-config-next": "^14.0.0",
-    "pg": "^8.18.0",
     "typescript": "^5.0.0"
   }
 }

@@ -1,23 +1,17 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { TrendingUp, LogIn, UserPlus, Eye, EyeOff } from 'lucide-react'
+import { TrendingUp, LogIn, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
 export default function Login() {
-  const [mode, setMode] = useState('signin') // 'signin' | 'signup'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [displayName, setDisplayName] = useState('')
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-  const { login, signUp, isAuthenticated } = useAuth()
+  const { login, isAuthenticated } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -32,26 +26,13 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    setMessage('')
-    if (mode === 'signup' && password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
     setLoading(true)
     try {
-      const result =
-        mode === 'signup'
-          ? await signUp(email, password, displayName)
-          : await login(email, password)
+      const result = await login(email, password)
       setLoading(false)
       if (result.success) {
         if (result.user) {
           navigate(from, { replace: true })
-        } else if (result.message) {
-          setMessage(result.message)
-          if (result.message.includes('confirm')) {
-            setMode('signin')
-          }
         }
       } else {
         setError(result.error || 'Something went wrong')
@@ -60,13 +41,6 @@ export default function Login() {
       setLoading(false)
       setError(err.message || 'Something went wrong')
     }
-  }
-
-  const switchMode = () => {
-    setMode((m) => (m === 'signin' ? 'signup' : 'signin'))
-    setError('')
-    setMessage('')
-    setConfirmPassword('')
   }
 
   return (
@@ -86,64 +60,14 @@ export default function Login() {
               StockWISE
             </h1>
             <p className="text-slate-500 text-sm mt-1">
-              {mode === 'signup' ? 'Create your account' : 'Sign in to your account'}
+              Staff sign in
             </p>
-          </div>
-
-          {/* Mode toggle */}
-          <div className="flex rounded-lg bg-slate-100 p-1 mb-6">
-            <button
-              type="button"
-              onClick={() => mode !== 'signin' && switchMode()}
-              className={cn(
-                'flex-1 py-2 rounded-md text-sm font-medium transition-colors',
-                mode === 'signin'
-                  ? 'bg-white text-primary shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              onClick={() => mode !== 'signup' && switchMode()}
-              className={cn(
-                'flex-1 py-2 rounded-md text-sm font-medium transition-colors',
-                mode === 'signup'
-                  ? 'bg-white text-primary shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              Create account
-            </button>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
               <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
                 {error}
-              </div>
-            )}
-            {message && (
-              <div className="p-3 rounded-lg bg-primary/10 text-primary text-sm">
-                {message}
-              </div>
-            )}
-            {mode === 'signup' && (
-              <div>
-                <label htmlFor="displayName" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Display name
-                </label>
-                <input
-                  id="displayName"
-                  type="text"
-                  autoComplete="name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="John Doe"
-                  className="input-field"
-                  required
-                />
               </div>
             )}
             <div>
@@ -169,13 +93,12 @@ export default function Login() {
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   className="input-field pr-12"
                   required
-                  minLength={mode === 'signup' ? 6 : undefined}
                 />
                 <button
                   type="button"
@@ -187,53 +110,14 @@ export default function Login() {
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
-              {mode === 'signup' && (
-                <p className="text-xs text-slate-500 mt-1">At least 6 characters</p>
-              )}
             </div>
-            {mode === 'signup' && (
-              <div>
-                <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Confirm password
-                </label>
-                <div className="relative">
-                  <input
-                    id="confirmPassword"
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="input-field pr-12"
-                    required={mode === 'signup'}
-                    minLength={6}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((s) => !s)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1"
-                    tabIndex={-1}
-                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-            )}
             <Button
               type="submit"
               disabled={loading}
               className="w-full btn-primary flex items-center justify-center gap-2 py-6"
             >
               {loading ? (
-                <span className="animate-pulse">
-                  {mode === 'signup' ? 'Creating account...' : 'Signing in...'}
-                </span>
-              ) : mode === 'signup' ? (
-                <>
-                  <UserPlus className="w-5 h-5" />
-                  Create account
-                </>
+                <span className="animate-pulse">Signing in...</span>
               ) : (
                 <>
                   <LogIn className="w-5 h-5" />
@@ -244,16 +128,7 @@ export default function Login() {
           </form>
 
           <p className="text-center text-xs text-slate-500 mt-6">
-            {mode === 'signup'
-              ? 'Already have an account?'
-              : "Don't have an account?"}{' '}
-            <button
-              type="button"
-              onClick={switchMode}
-              className="text-primary font-medium hover:underline"
-            >
-              {mode === 'signup' ? 'Sign in' : 'Create account'}
-            </button>
+            Staff accounts only. Customers cannot create or sign in to accounts.
           </p>
         </div>
       </motion.div>

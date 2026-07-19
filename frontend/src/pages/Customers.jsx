@@ -8,15 +8,25 @@ export default function Customers() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [customerTypeFilter, setCustomerTypeFilter] = useState('all')
+  const [regionFilter, setRegionFilter] = useState('')
+  const [locationFilter, setLocationFilter] = useState('')
+  const [marketFilter, setMarketFilter] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState(null)
+  const [error, setError] = useState('')
   const [formData, setFormData] = useState({
     businessName: '',
     contactPerson: '',
     phone: '',
     email: '',
     address: '',
-    creditLimit: '',
+    customerType: 'local',
+    region: '',
+    location: '',
+    market: '',
+    minCreditAmount: '0',
+    maxCreditAmount: '',
     status: 'active',
   })
 
@@ -36,17 +46,30 @@ export default function Customers() {
   }, [])
 
   const filteredCustomers = customers.filter(customer => {
-    const matchesSearch = 
+    const matchesSearch =
       customer.businessName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       customer.contactPerson.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesStatus = statusFilter === 'all' || customer.status === statusFilter
-    return matchesSearch && matchesStatus
+    const matchesType = customerTypeFilter === 'all' || (customer.customerType || 'local') === customerTypeFilter
+    const matchesRegion = !regionFilter || (customer.region || '').toLowerCase().includes(regionFilter.toLowerCase())
+    const matchesLocation = !locationFilter || (customer.location || '').toLowerCase().includes(locationFilter.toLowerCase())
+    const matchesMarket = !marketFilter || (customer.market || '').toLowerCase().includes(marketFilter.toLowerCase())
+    return matchesSearch && matchesStatus && matchesType && matchesRegion && matchesLocation && matchesMarket
   })
 
   const handleOpenModal = (customer = null) => {
+    setError('')
     if (customer) {
       setEditingCustomer(customer)
-      setFormData(customer)
+      setFormData({
+        ...customer,
+        customerType: customer.customerType || 'local',
+        region: customer.region || '',
+        location: customer.location || '',
+        market: customer.market || '',
+        minCreditAmount: customer.minCreditAmount ?? 0,
+        maxCreditAmount: customer.maxCreditAmount ?? customer.creditLimit ?? '',
+      })
     } else {
       setEditingCustomer(null)
       setFormData({
@@ -55,7 +78,12 @@ export default function Customers() {
         phone: '',
         email: '',
         address: '',
-        creditLimit: '',
+        customerType: 'local',
+        region: '',
+        location: '',
+        market: '',
+        minCreditAmount: '0',
+        maxCreditAmount: '',
         status: 'active',
       })
     }
@@ -65,44 +93,67 @@ export default function Customers() {
   const handleCloseModal = () => {
     setShowModal(false)
     setEditingCustomer(null)
+    setError('')
     setFormData({
       businessName: '',
       contactPerson: '',
       phone: '',
       email: '',
       address: '',
-      creditLimit: '',
+      customerType: 'local',
+      region: '',
+      location: '',
+      market: '',
+      minCreditAmount: '0',
+      maxCreditAmount: '',
       status: 'active',
     })
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const payload = { ...formData, creditLimit: Number(formData.creditLimit) }
+    setError('')
+    const payload = {
+      ...formData,
+      minCreditAmount: Number(formData.minCreditAmount || 0),
+      maxCreditAmount: Number(formData.maxCreditAmount || 0),
+    }
+    
     try {
+      let res
       if (editingCustomer) {
-        const res = await fetch(`${API_BASE}/customers/${editingCustomer.id}`, {
+        res = await fetch(`${API_BASE}/customers/${editingCustomer.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         })
-        if (res.ok) {
-          const { data } = await res.json()
-          setCustomers(customers.map(c => (c.id === editingCustomer.id ? data : c)))
-        }
       } else {
-        const res = await fetch(`${API_BASE}/customers`, {
+        res = await fetch(`${API_BASE}/customers`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         })
-        if (res.ok) {
-          const { data } = await res.json()
-          setCustomers([...customers, data])
-        }
       }
-      handleCloseModal()
+      const text = await res.text()
+      let data
+      try {
+        data = text ? JSON.parse(text) : {}
+      } catch {
+        data = {}
+      }
+      
+      if (res.ok) {
+        if (editingCustomer) {
+          setCustomers(customers.map(c => (c.id === editingCustomer.id ? data.data : c)))
+        } else {
+          setCustomers([...customers, data.data])
+        }
+        handleCloseModal()
+      } else {
+        setError(data?.error || 'Failed to save customer. Please try again.')
+      }
     } catch (err) {
+      setError('Network error. Please check your connection and try again.')
       console.error(err)
     }
   }
@@ -177,6 +228,38 @@ export default function Customers() {
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
+          <select
+            value={customerTypeFilter}
+            onChange={(e) => setCustomerTypeFilter(e.target.value)}
+            className="input-field w-full sm:w-auto sm:min-w-[170px]"
+          >
+            <option value="all">All Types</option>
+            <option value="local">Local</option>
+            <option value="international">International</option>
+          </select>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-4 mt-4">
+          <input
+            type="text"
+            placeholder="Filter by region..."
+            value={regionFilter}
+            onChange={(e) => setRegionFilter(e.target.value)}
+            className="input-field"
+          />
+          <input
+            type="text"
+            placeholder="Filter by location..."
+            value={locationFilter}
+            onChange={(e) => setLocationFilter(e.target.value)}
+            className="input-field"
+          />
+          <input
+            type="text"
+            placeholder="Filter by market..."
+            value={marketFilter}
+            onChange={(e) => setMarketFilter(e.target.value)}
+            className="input-field"
+          />
         </div>
       </div>
 
@@ -230,6 +313,16 @@ export default function Customers() {
                 </div>
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">{customer.businessName}</h3>
+              <div className="mb-3 flex flex-wrap gap-2">
+                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-primary-100 text-primary-700">
+                  {(customer.customerType || 'local').replace('-', ' ')}
+                </span>
+                {(customer.region || customer.location || customer.market) && (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                    {[customer.market, customer.location, customer.region].filter(Boolean).join(', ')}
+                  </span>
+                )}
+              </div>
               <div className="space-y-2 text-sm text-slate-600 mb-4">
                 <div className="flex items-center space-x-2">
                   <Phone className="w-4 h-4 text-slate-400" />
@@ -250,10 +343,15 @@ export default function Customers() {
               </div>
               <div className="flex items-center justify-between pt-3 border-t border-slate-200">
                 <div>
-                  <span className="text-xs text-slate-500">Credit Limit</span>
+                  <span className="text-xs text-slate-500">Min / Max Credit</span>
                   <div className="flex items-center space-x-1 mt-1">
                     <DollarSign className="w-4 h-4 text-slate-400" />
-                    <span className="font-bold text-slate-900">₵{customer.creditLimit.toLocaleString()}</span>
+                    <span className="font-bold text-slate-900">
+                      ₵{Number(customer.minCreditAmount || 0).toLocaleString()} min
+                    </span>
+                  </div>
+                  <div className="text-sm font-semibold text-slate-700 mt-0.5">
+                    ₵{Number(customer.maxCreditAmount ?? customer.creditLimit ?? 0).toLocaleString()} max
                   </div>
                 </div>
                 <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
@@ -307,6 +405,11 @@ export default function Customers() {
                   </button>
                 </div>
                 <form onSubmit={handleSubmit} className="space-y-4">
+                  {error && (
+                    <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+                      <p className="text-sm text-red-700 font-medium">{error}</p>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-2">Business Name</label>
                     <input
@@ -353,6 +456,51 @@ export default function Customers() {
                       </select>
                     </div>
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Customer Type</label>
+                      <select
+                        value={formData.customerType}
+                        onChange={(e) => setFormData({ ...formData, customerType: e.target.value })}
+                        className="input-field"
+                      >
+                        <option value="local">Local</option>
+                        <option value="international">International</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Region</label>
+                      <input
+                        type="text"
+                        value={formData.region}
+                        onChange={(e) => setFormData({ ...formData, region: e.target.value })}
+                        className="input-field"
+                        placeholder="Enter region"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Location</label>
+                      <input
+                        type="text"
+                        value={formData.location}
+                        onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                        className="input-field"
+                        placeholder="Enter location"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Market</label>
+                      <input
+                        type="text"
+                        value={formData.market}
+                        onChange={(e) => setFormData({ ...formData, market: e.target.value })}
+                        className="input-field"
+                        placeholder="Enter market"
+                      />
+                    </div>
+                  </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-2">Email</label>
                     <input
@@ -375,17 +523,31 @@ export default function Customers() {
                       placeholder="Enter address"
                     />
                   </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-2">Credit Limit (₵)</label>
-                    <input
-                      type="number"
-                      required
-                      min="0"
-                      value={formData.creditLimit}
-                      onChange={(e) => setFormData({ ...formData, creditLimit: e.target.value })}
-                      className="input-field"
-                      placeholder="Enter credit limit"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Min Credit (₵)</label>
+                      <input
+                        type="number"
+                        required
+                        min="0"
+                        value={formData.minCreditAmount}
+                        onChange={(e) => setFormData({ ...formData, minCreditAmount: e.target.value })}
+                        className="input-field"
+                        placeholder="0"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Max Credit (₵)</label>
+                      <input
+                        type="number"
+                        required
+                        min="0"
+                        value={formData.maxCreditAmount}
+                        onChange={(e) => setFormData({ ...formData, maxCreditAmount: e.target.value })}
+                        className="input-field"
+                        placeholder="Enter max credit"
+                      />
+                    </div>
                   </div>
                   <div className="flex space-x-3 pt-4">
                     <button

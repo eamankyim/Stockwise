@@ -40,10 +40,10 @@ export default function Dashboard() {
   }, [])
 
   const statCards = [
-    { name: 'Total Revenue', value: `₵${Number(stats.totalRevenue).toFixed(2)}`, description: 'Wholesale sales', icon: DollarSign, color: 'from-green-500 to-emerald-600' },
-    { name: 'Total Products', value: String(stats.totalProducts), description: 'In inventory', icon: Package, color: 'from-blue-500 to-cyan-600' },
-    { name: 'Active Customers', value: String(stats.activeCustomers), description: 'Retailer accounts', icon: Users, color: 'from-purple-500 to-pink-600' },
-    { name: 'Pending Orders', value: String(stats.pendingOrders), description: 'Awaiting completion', icon: ShoppingCart, color: 'from-orange-500 to-red-600' },
+    { name: 'Total Revenue', value: `₵${Number(stats.totalRevenue).toFixed(2)}`, description: 'Wholesale sales', icon: DollarSign, color: 'from-green-500 to-emerald-600', href: '/reports' },
+    { name: 'Total Products', value: String(stats.totalProducts), description: 'In inventory', icon: Package, color: 'from-blue-500 to-cyan-600', href: '/products' },
+    { name: 'Active Customers', value: String(stats.activeCustomers), description: 'Retailer accounts', icon: Users, color: 'from-purple-500 to-pink-600', href: '/customers' },
+    { name: 'Pending Orders', value: String(stats.pendingOrders), description: 'Awaiting completion', icon: ShoppingCart, color: 'from-orange-500 to-red-600', href: '/orders' },
   ]
 
   return (
@@ -51,7 +51,7 @@ export default function Dashboard() {
       {/* Header */}
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Dashboard</h1>
-        <p className="text-slate-600 mt-2 text-sm sm:text-base">Welcome back! Here's what's happening with your wholesale business.</p>
+        <p className="text-slate-600 mt-2 text-sm sm:text-base">Welcome back! Here is what is happening with your wholesale business.</p>
       </div>
 
       {/* Stats Grid */}
@@ -63,22 +63,23 @@ export default function Dashboard() {
         {statCards.map((stat, index) => {
           const Icon = stat.icon
           return (
-            <motion.div
-              key={stat.name}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-              className="card p-6 transition-colors duration-300"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <div className={`w-12 h-12 rounded-lg bg-gradient-to-br ${stat.color} flex items-center justify-center`}>
-                  <Icon className="w-6 h-6 text-white" />
+            <Link key={stat.name} to={stat.href}>
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                className="card p-6 transition-colors duration-300 hover:border-primary-300 hover:bg-primary-50 cursor-pointer"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <div className={`w-12 h-12 rounded-lg bg-gradient-to-br ${stat.color} flex items-center justify-center`}>
+                    <Icon className="w-6 h-6 text-white" />
+                  </div>
                 </div>
-              </div>
-              <h3 className="text-2xl font-bold text-slate-900 mb-1">{stat.value}</h3>
-              <p className="text-sm font-semibold text-slate-900">{stat.name}</p>
-              <p className="text-xs text-slate-500 mt-1">{stat.description}</p>
-            </motion.div>
+                <h3 className="text-2xl font-bold text-slate-900 mb-1">{stat.value}</h3>
+                <p className="text-sm font-semibold text-slate-900">{stat.name}</p>
+                <p className="text-xs text-slate-500 mt-1">{stat.description}</p>
+              </motion.div>
+            </Link>
           )
         })}
       </div>
@@ -100,7 +101,7 @@ export default function Dashboard() {
               <div key={idx} className="flex items-center justify-between p-3 bg-yellow-50 rounded-lg border border-yellow-200">
                 <div>
                   <p className="font-semibold text-slate-900">{item.name}</p>
-                  <p className="text-sm text-slate-600">Current stock: {item.stock} units</p>
+                  <p className="text-sm text-slate-600">Current stock: {item.stock} singles</p>
                 </div>
                 <div className="text-right">
                   <span className="text-xs text-yellow-700 font-semibold">Low Stock</span>
